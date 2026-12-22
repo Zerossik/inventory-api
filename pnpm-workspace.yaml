@@ -1,0 +1,4 @@
+# Neither package needs its install script: both ship prebuilt binaries.
+allowBuilds:
+  better-sqlite3: false
+  esbuild: false
