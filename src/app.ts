@@ -1,11 +1,16 @@
 import express, { type ErrorRequestHandler, type Express, type Response } from 'express';
+import { ApiError } from './api-error.js';
+import { authRoutes } from './auth/auth.routes.js';
 import type { AppDatabase } from './db/database.js';
 import { healthRoutes } from './health/health.routes.js';
 
 export function createApp(db: AppDatabase): Express {
   const app = express();
 
+  app.use(express.json());
+
   app.use(healthRoutes(db));
+  app.use(authRoutes(db));
 
   app.use((_req, res) => {
     sendError(res, 404, 'NOT_FOUND', 'Route not found');
@@ -16,6 +21,12 @@ export function createApp(db: AppDatabase): Express {
 }
 
 export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
+  const expected = error instanceof ApiError ? error : parserError(error);
+  if (expected && !res.headersSent) {
+    sendError(res, expected.statusCode, expected.code, expected.message);
+    return;
+  }
+
   console.error('Unexpected error:', error);
   if (res.headersSent) {
     next(error);
@@ -23,6 +34,23 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
   }
   sendError(res, 500, 'INTERNAL_ERROR', 'Internal server error');
 };
+
+/** Converts an error of the JSON parser. Its own message can contain a part of the body, so it is not used. */
+function parserError(error: unknown): ApiError | undefined {
+  // The parser marks each client error with `expose` and a 4xx status.
+  if (!(error instanceof Error && 'expose' in error && error.expose === true && 'status' in error)) {
+    return undefined;
+  }
+  if (error.status === 413) {
+    return new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large');
+  }
+  const isMalformed = 'type' in error && error.type === 'entity.parse.failed';
+  return new ApiError(
+    400,
+    'BAD_REQUEST',
+    isMalformed ? 'Request body is not valid JSON' : 'Request body cannot be read',
+  );
+}
 
 function sendError(res: Response, statusCode: number, code: string, message: string) {
   res.status(statusCode).json({ error: { statusCode, code, message } });

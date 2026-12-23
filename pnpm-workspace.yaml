@@ -1,4 +1,5 @@
-# Neither package needs its install script: both ship prebuilt binaries.
+# No package here needs its install script: all ship prebuilt binaries.
 allowBuilds:
+  bcrypt: false
   better-sqlite3: false
   esbuild: false

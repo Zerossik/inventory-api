@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. This is the project skeleton: a server, a SQLite database and a health check.
+Inventory API for a small shop. It has a server, a SQLite database, a health check and User registration.
 
 ## Requirements
 
@@ -17,6 +17,27 @@ pnpm dev
 The server listens on port 3000. `GET /health` answers `200 {"status":"ok"}` while the database responds, and `503 {"status":"error"}` otherwise.
 
 To change the port or the database path, copy `.env.example` to `.env` and edit it.
+
+> **Warning:** registration is open. Anyone who can reach the server can register. Do not make the server reachable from outside until registration is restricted.
+
+## Registration
+
+`POST /auth/register` creates a User. It does not log the User in.
+
+```json
+{ "email": "ivan@example.com", "password": "secret1!" }
+```
+
+- The email is trimmed and converted to lowercase. It has at most 254 characters.
+- The password has 6–40 characters: Latin letters, digits and ASCII special characters. Surrounding whitespace is removed; whitespace inside is not allowed.
+
+It answers `201 {"id":1,"email":"ivan@example.com"}`, or an [error](#errors):
+
+| Status | Code                | Reason                                    |
+| ------ | ------------------- | ----------------------------------------- |
+| 400    | `BAD_REQUEST`       | The body is missing, malformed or invalid |
+| 409    | `CONFLICT`          | The email is already registered           |
+| 413    | `PAYLOAD_TOO_LARGE` | The body is over 100 KB                   |
 
 ## Commands
 
@@ -37,7 +58,7 @@ Each feature has its own folder in `src/`, for example `src/health/`. The folder
 
 `src/db/` holds the shared database connection. The server applies the migrations from `drizzle/` when it starts.
 
-`drizzle/meta/_journal.json` is empty until the first table exists. `pnpm db:generate` fails until then.
+Endpoints validate request bodies with `src/validate-body.ts` and throw `ApiError` from `src/api-error.ts` for expected errors.
 
 ## Errors
 
