@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /auth/register` with a valid email and password answers 201 with `id` and `email`, and never returns a password or hash. It creates no session and sets no cookie.
 - [ ] The email is trimmed, converted to lowercase, limited to 254 characters and validated with `zod`.
