@@ -16,7 +16,7 @@ export function createApp(db: AppDatabase, settings: AuthSettings): Express {
 
   // Every route below requires authentication. Mount new routes here.
   app.use(requireAuthentication(db, settings));
-  app.use(sessionRoutes());
+  app.use(sessionRoutes(db, settings));
 
   app.use((_req, res) => {
     sendError(res, 404, 'NOT_FOUND', 'Route not found');

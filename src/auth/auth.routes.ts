@@ -7,9 +7,9 @@ import { ApiError } from '../api-error.js';
 import type { AppDatabase } from '../db/database.js';
 import { validateBody } from '../validate-body.js';
 import { loginSchema, passwordSchema, registerSchema } from './auth.schemas.js';
-import { currentUser } from './authentication.js';
+import { currentSessionId, currentUser } from './authentication.js';
 import { sessions } from './sessions.table.js';
-import { setTokenCookie } from './token-cookie.js';
+import { clearTokenCookie, setTokenCookie } from './token-cookie.js';
 import { users } from './users.table.js';
 
 const BCRYPT_COST = 12;
@@ -78,12 +78,20 @@ export function authRoutes(db: AppDatabase, { tokenSecret, secureCookie }: AuthS
 }
 
 /** The endpoints about the current session, mounted after the authentication check. */
-export function sessionRoutes(): Router {
+export function sessionRoutes(db: AppDatabase, { secureCookie }: AuthSettings): Router {
   const router = Router();
 
   router.get('/auth/me', (_req, res) => {
     const { id, email } = currentUser(res);
     res.json({ id, email });
+  });
+
+  router.post('/auth/logout', (_req, res) => {
+    db.delete(sessions)
+      .where(eq(sessions.id, currentSessionId(res)))
+      .run();
+    clearTokenCookie(res, { secure: secureCookie });
+    res.status(204).end();
   });
 
   return router;

@@ -73,7 +73,6 @@ test('a missing session answers 401 and clears the cookie', async () => {
   const db = openDatabase(':memory:');
   const app = testApp({ db });
   const token = await registerAndLogIn(app);
-  // No endpoint ends a session yet.
   db.delete(sessions).run();
 
   expectUnauthorized(await getMe(app, token));
@@ -121,6 +120,56 @@ test('access ends 30 days after login, and activity does not extend it', async (
   expectUnauthorized(await getMe(app, token));
 });
 
+test('POST /auth/logout answers 204 without a body and clears the cookie', async () => {
+  const app = testApp();
+  const token = await registerAndLogIn(app);
+
+  const response = await logOut(app, token);
+
+  expect(response.status).toBe(204);
+  expect(response.text).toBe('');
+  expectClearedCookie(response);
+});
+
+test('a token copied before logout answers 401 after it', async () => {
+  const app = testApp();
+  const token = await registerAndLogIn(app);
+  expect((await getMe(app, token)).status).toBe(200);
+
+  await logOut(app, token);
+
+  expectUnauthorized(await getMe(app, token));
+});
+
+test('logout ends only the current session, and the other sessions of the User keep working', async () => {
+  const app = testApp();
+  const token = await registerAndLogIn(app);
+  const otherToken = await logIn(app);
+
+  await logOut(app, token);
+
+  expectUnauthorized(await getMe(app, token));
+  expect((await getMe(app, otherToken)).status).toBe(200);
+});
+
+test('logout without a valid session answers 401 and clears the cookie', async () => {
+  const app = testApp();
+  const token = await registerAndLogIn(app);
+  await logOut(app, token);
+
+  expectUnauthorized(await request(app).post('/auth/logout'));
+  expectUnauthorized(await logOut(app, token));
+});
+
+test('after logout, the User can log in again', async () => {
+  const app = testApp();
+  await logOut(app, await registerAndLogIn(app));
+
+  const newToken = await logIn(app);
+
+  expect((await getMe(app, newToken)).status).toBe(200);
+});
+
 type App = ReturnType<typeof testApp>;
 
 async function registerAndLogIn(app: App): Promise<string> {
@@ -144,11 +193,19 @@ function getMe(app: App, token: string) {
   return request(app).get('/auth/me').set('Cookie', `token=${token}`);
 }
 
+function logOut(app: App, token: string) {
+  return request(app).post('/auth/logout').set('Cookie', `token=${token}`);
+}
+
 function expectUnauthorized(response: request.Response) {
   expect(response.status).toBe(401);
   expect(response.body).toEqual({
     error: { statusCode: 401, code: 'UNAUTHORIZED', message: 'Authentication required' },
   });
+  expectClearedCookie(response);
+}
+
+function expectClearedCookie(response: request.Response) {
   const cookies = response.get('Set-Cookie') ?? [];
   expect(cookies).toHaveLength(1);
   // A browser replaces the cookie only if the attributes match the ones that login set.

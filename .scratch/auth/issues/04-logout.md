@@ -6,7 +6,7 @@
 
 **Blocked by:** 03-require-authentication
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /auth/logout` with a valid session answers 204, deletes the session and clears the cookie.
 - [ ] A token copied before logout answers 401 after it.

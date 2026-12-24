@@ -21,22 +21,33 @@ export function requireAuthentication(db: AppDatabase, { tokenSecret, secureCook
     const token = readTokenCookie(req);
     const sessionId = token && (await verifyToken(token, tokenKey));
     const user = sessionId && findSessionUser(db, sessionId);
-    if (!user) {
+    if (!sessionId || !user) {
       clearTokenCookie(res, { secure: secureCookie });
       throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required');
     }
     res.locals.currentUser = user;
+    res.locals.currentSessionId = sessionId;
     next();
   };
 }
 
 /** Returns the User who makes the request. Works only in routes mounted after `requireAuthentication`. */
 export function currentUser(res: Response): CurrentUser {
-  const user: CurrentUser | undefined = res.locals.currentUser;
-  if (!user) {
+  return requireLocal<CurrentUser>(res, 'currentUser');
+}
+
+/** Returns the id of the session that the request uses. Works only in routes mounted after `requireAuthentication`. */
+export function currentSessionId(res: Response): string {
+  return requireLocal<string>(res, 'currentSessionId');
+}
+
+/** Returns a value that `requireAuthentication` stored in the response. */
+function requireLocal<Value>(res: Response, name: 'currentUser' | 'currentSessionId'): Value {
+  const value: Value | undefined = res.locals[name];
+  if (!value) {
     throw new Error('The route is not mounted after requireAuthentication');
   }
-  return user;
+  return value;
 }
 
 /** Returns the session id from the token, or undefined if the token is invalid or expired. */

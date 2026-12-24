@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. It has a server, a SQLite database, a health check, User registration, login and authentication.
+Inventory API for a small shop. It has a server, a SQLite database, a health check, User registration, login, logout and authentication.
 
 ## Requirements
 
@@ -67,13 +67,19 @@ Each login creates a new session. Other sessions of the User stay valid.
 
 Every endpoint requires a valid session, except `GET /health`, `POST /auth/register` and `POST /auth/login`. The client sends the `token` cookie from login with each request.
 
-Without a valid session, every other route answers `401 UNAUTHORIZED` and clears the cookie. This includes unknown routes, which answer 404 only to a logged-in User. A session is not valid if it does not exist, if 30 days have passed since login, or if the User is inactive. Activity does not extend a session.
+Without a valid session, every other route answers `401 UNAUTHORIZED` and clears the cookie. This includes unknown routes, which answer 404 only to a logged-in User. A session is not valid if it does not exist, if the User logged out of it, if 30 days have passed since login, or if the User is inactive. Activity does not extend a session.
 
 Routes are protected by default. `src/app.ts` applies the check once: mount a new route after `requireAuthentication`, and it needs no check of its own. Mount a route before it only if the route must be public. A protected route gets the User who makes the request from `currentUser(res)`.
 
 ### Current User
 
 `GET /auth/me` answers `200 {"id":1,"email":"ivan@example.com"}` with the current User, or `401 UNAUTHORIZED` without a valid session.
+
+### Logout
+
+`POST /auth/logout` ends the current session. It needs no body. It answers `204` without a body and clears the cookie, or `401 UNAUTHORIZED` without a valid session.
+
+The token stops working immediately, even if someone copied it. Other sessions of the User stay valid.
 
 ## Commands
 
