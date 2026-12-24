@@ -1,15 +1,15 @@
 import express from 'express';
 import request from 'supertest';
 import { afterEach, expect, test, vi } from 'vitest';
-import { createApp, errorHandler } from './app.js';
-import { openDatabase } from './db/database.js';
+import { errorHandler } from './app.js';
+import { testApp } from './test-app.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 test('an unknown route answers 404 in the API error format', async () => {
-  const response = await request(createApp(openDatabase(':memory:'))).get('/missing');
+  const response = await request(testApp()).get('/missing');
 
   expect(response.status).toBe(404);
   expect(response.body).toEqual({
@@ -38,10 +38,7 @@ test('an unexpected error answers 500 in the API error format without the cause'
 test('malformed JSON answers 400 on any route and is neither repeated nor logged', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-  const response = await request(createApp(openDatabase(':memory:')))
-    .post('/missing')
-    .type('json')
-    .send('{"password": hunter2}');
+  const response = await request(testApp()).post('/missing').type('json').send('{"password": hunter2}');
 
   expect(response.status).toBe(400);
   expect(response.body).toEqual({
@@ -51,7 +48,7 @@ test('malformed JSON answers 400 on any route and is neither repeated nor logged
 });
 
 test('a body that the parser cannot read answers 400', async () => {
-  const response = await request(createApp(openDatabase(':memory:')))
+  const response = await request(testApp())
     .post('/missing')
     .set('Content-Type', 'application/json; charset=latin1')
     .send('{}');
@@ -65,7 +62,7 @@ test('a body that the parser cannot read answers 400', async () => {
 test('a body over 100 KB answers 413 and is not logged', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-  const response = await request(createApp(openDatabase(':memory:')))
+  const response = await request(testApp())
     .post('/missing')
     .send({ text: 'a'.repeat(100 * 1024) });
 

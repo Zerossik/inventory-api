@@ -1,15 +1,10 @@
 import request from 'supertest';
 import { afterEach, expect, test, vi } from 'vitest';
-import { createApp } from '../app.js';
-import { openDatabase } from '../db/database.js';
+import { testApp } from '../test-app.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
-
-function testApp() {
-  return createApp(openDatabase(':memory:'));
-}
 
 test('POST /auth/register answers 201 with only the id and email, and sets no cookie', async () => {
   const response = await request(testApp())

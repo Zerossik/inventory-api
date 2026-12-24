@@ -1,16 +1,16 @@
 import express, { type ErrorRequestHandler, type Express, type Response } from 'express';
 import { ApiError } from './api-error.js';
-import { authRoutes } from './auth/auth.routes.js';
+import { type AuthSettings, authRoutes } from './auth/auth.routes.js';
 import type { AppDatabase } from './db/database.js';
 import { healthRoutes } from './health/health.routes.js';
 
-export function createApp(db: AppDatabase): Express {
+export function createApp(db: AppDatabase, settings: AuthSettings): Express {
   const app = express();
 
   app.use(express.json());
 
   app.use(healthRoutes(db));
-  app.use(authRoutes(db));
+  app.use(authRoutes(db, settings));
 
   app.use((_req, res) => {
     sendError(res, 404, 'NOT_FOUND', 'Route not found');

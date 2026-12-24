@@ -2,17 +2,17 @@ import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { openDatabase } from './db/database.js';
 
-const config = loadConfig(process.env);
-const db = openDatabase(config.databasePath);
+const { port, databasePath, ...settings } = loadConfig(process.env);
+const db = openDatabase(databasePath);
 
-const server = createApp(db).listen(config.port, (error) => {
+const server = createApp(db, settings).listen(port, (error) => {
   if (error) {
     console.error('Server failed to start:', error);
     db.$client.close();
     process.exitCode = 1;
     return;
   }
-  console.log(`Server listening on port ${config.port}`);
+  console.log(`Server listening on port ${port}`);
 });
 
 const SHUTDOWN_GRACE_MS = 10_000;

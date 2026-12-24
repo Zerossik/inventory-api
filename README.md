@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. It has a server, a SQLite database, a health check and User registration.
+Inventory API for a small shop. It has a server, a SQLite database, a health check, User registration and login.
 
 ## Requirements
 
@@ -9,14 +9,22 @@ Inventory API for a small shop. It has a server, a SQLite database, a health che
 
 ## Start
 
-```sh
-pnpm install
-pnpm dev
-```
+1. Run `pnpm install`.
+2. Copy `.env.example` to `.env`.
+3. Set `TOKEN_SECRET` in `.env`. The server does not start without it. To create a value, run `node -e "console.log(crypto.randomBytes(32).toString('hex'))"`.
+4. For each other variable in `.env`, set a value or delete its line. An empty value is an error.
+5. Run `pnpm dev`.
 
 The server listens on port 3000. `GET /health` answers `200 {"status":"ok"}` while the database responds, and `503 {"status":"error"}` otherwise.
 
-To change the port or the database path, copy `.env.example` to `.env` and edit it.
+The settings are environment variables. `pnpm dev` and `pnpm start` also read them from `.env`.
+
+| Variable        | Default               | Purpose                                                                       |
+| --------------- | --------------------- | ----------------------------------------------------------------------------- |
+| `TOKEN_SECRET`  | None, required        | Signs the login tokens. At least 32 characters. A new value ends all sessions |
+| `COOKIE_SECURE` | `true`                | `false` lets the token cookie work over plain HTTP                            |
+| `PORT`          | `3000`                | Port of the server                                                            |
+| `DATABASE_PATH` | `./data/inventory.db` | Path of the database file                                                     |
 
 > **Warning:** registration is open. Anyone who can reach the server can register. Do not make the server reachable from outside until registration is restricted.
 
@@ -38,6 +46,22 @@ It answers `201 {"id":1,"email":"ivan@example.com"}`, or an [error](#errors):
 | 400    | `BAD_REQUEST`       | The body is missing, malformed or invalid |
 | 409    | `CONFLICT`          | The email is already registered           |
 | 413    | `PAYLOAD_TOO_LARGE` | The body is over 100 KB                   |
+
+## Login
+
+`POST /auth/login` starts a session of 30 days. It accepts the same body as registration. Letter case in the email, and whitespace around the email and the password, do not matter.
+
+It answers `200 {"id":1,"email":"ivan@example.com"}` and sets the cookie `token` (`HttpOnly`, `SameSite=Strict`, `Secure`), or answers with an [error](#errors):
+
+| Status | Code                | Reason                                                                               |
+| ------ | ------------------- | ------------------------------------------------------------------------------------ |
+| 400    | `BAD_REQUEST`       | The body is missing or malformed, a field is missing, or the email format is invalid |
+| 401    | `UNAUTHORIZED`      | The email or the password is wrong, or the User is inactive                          |
+| 413    | `PAYLOAD_TOO_LARGE` | The body is over 100 KB                                                              |
+
+The 401 response is the same for every reason, so it does not reveal whether the email exists.
+
+Each login creates a new session. Other sessions of the User stay valid. No endpoint requires a session yet.
 
 ## Commands
 
