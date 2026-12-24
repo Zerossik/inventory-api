@@ -19,6 +19,10 @@ The commit stays local. Push only when I ask for it.
 
 Write commit messages in English, in Conventional Commits format. In a ticket's commits, end the subject with the ticket number and name: `feat: add registration endpoint (01-register)`.
 
+### Finished specs
+
+Before you open a `.scratch/<feature>/spec.md`, check its status with `grep -m1 "Status:"`. Read only specs that are not `done`: a `done` spec is history, and the code, `GLOSSARY.md` and `docs/adr/` are the current source of truth. Open a `done` spec only when I ask for it.
+
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
