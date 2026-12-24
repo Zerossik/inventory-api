@@ -8,11 +8,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('an unknown route answers 404 in the API error format', async () => {
-  const response = await request(testApp()).get('/missing');
+test('an unknown route answers 401 without authentication and 404 with it', async () => {
+  const app = testApp();
+  const credentials = { email: 'ivan@example.com', password: 'secret1!' };
+  await request(app).post('/auth/register').send(credentials);
+  const login = await request(app).post('/auth/login').send(credentials);
 
-  expect(response.status).toBe(404);
-  expect(response.body).toEqual({
+  const stranger = await request(app).get('/missing');
+  const user = await request(app)
+    .get('/missing')
+    .set('Cookie', login.get('Set-Cookie') ?? []);
+
+  expect(stranger.status).toBe(401);
+  expect(stranger.body.error.code).toBe('UNAUTHORIZED');
+  expect(user.status).toBe(404);
+  expect(user.body).toEqual({
     error: { statusCode: 404, code: 'NOT_FOUND', message: 'Route not found' },
   });
 });

@@ -7,7 +7,9 @@ import { ApiError } from '../api-error.js';
 import type { AppDatabase } from '../db/database.js';
 import { validateBody } from '../validate-body.js';
 import { loginSchema, passwordSchema, registerSchema } from './auth.schemas.js';
+import { currentUser } from './authentication.js';
 import { sessions } from './sessions.table.js';
+import { setTokenCookie } from './token-cookie.js';
 import { users } from './users.table.js';
 
 const BCRYPT_COST = 12;
@@ -22,6 +24,7 @@ export interface AuthSettings {
   secureCookie: boolean;
 }
 
+/** The public endpoints, mounted before the authentication check. */
 export function authRoutes(db: AppDatabase, { tokenSecret, secureCookie }: AuthSettings): Router {
   const router = Router();
   const tokenKey = new TextEncoder().encode(tokenSecret);
@@ -67,14 +70,20 @@ export function authRoutes(db: AppDatabase, { tokenSecret, secureCookie }: AuthS
       .values({ id: sessionId, userId: user.id, createdAt: now, expiresAt: new Date(expiresAtSeconds * 1000) })
       .run();
 
-    res.cookie('token', token, {
-      httpOnly: true,
-      sameSite: 'strict',
-      secure: secureCookie,
-      path: '/',
-      maxAge: SESSION_LIFETIME_SECONDS * 1000,
-    });
+    setTokenCookie(res, token, { secure: secureCookie, maxAgeSeconds: SESSION_LIFETIME_SECONDS });
     res.json({ id: user.id, email: user.email });
+  });
+
+  return router;
+}
+
+/** The endpoints about the current session, mounted after the authentication check. */
+export function sessionRoutes(): Router {
+  const router = Router();
+
+  router.get('/auth/me', (_req, res) => {
+    const { id, email } = currentUser(res);
+    res.json({ id, email });
   });
 
   return router;

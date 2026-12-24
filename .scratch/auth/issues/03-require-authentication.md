@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-login
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `GET /auth/me` answers 200 with `id` and `email` of the current User, and 401 `UNAUTHORIZED` without authentication.
 - [ ] `GET /health`, `POST /auth/register` and `POST /auth/login` work without authentication.

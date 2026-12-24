@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. It has a server, a SQLite database, a health check, User registration and login.
+Inventory API for a small shop. It has a server, a SQLite database, a health check, User registration, login and authentication.
 
 ## Requirements
 
@@ -61,7 +61,19 @@ It answers `200 {"id":1,"email":"ivan@example.com"}` and sets the cookie `token`
 
 The 401 response is the same for every reason, so it does not reveal whether the email exists.
 
-Each login creates a new session. Other sessions of the User stay valid. No endpoint requires a session yet.
+Each login creates a new session. Other sessions of the User stay valid.
+
+## Authentication
+
+Every endpoint requires a valid session, except `GET /health`, `POST /auth/register` and `POST /auth/login`. The client sends the `token` cookie from login with each request.
+
+Without a valid session, every other route answers `401 UNAUTHORIZED` and clears the cookie. This includes unknown routes, which answer 404 only to a logged-in User. A session is not valid if it does not exist, if 30 days have passed since login, or if the User is inactive. Activity does not extend a session.
+
+Routes are protected by default. `src/app.ts` applies the check once: mount a new route after `requireAuthentication`, and it needs no check of its own. Mount a route before it only if the route must be public. A protected route gets the User who makes the request from `currentUser(res)`.
+
+### Current User
+
+`GET /auth/me` answers `200 {"id":1,"email":"ivan@example.com"}` with the current User, or `401 UNAUTHORIZED` without a valid session.
 
 ## Commands
 
