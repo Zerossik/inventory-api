@@ -29,6 +29,7 @@ export function createApp(db: AppDatabase, settings: AuthSettings): Express {
 export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
   const expected = error instanceof ApiError ? error : parserError(error);
   if (expected && !res.headersSent) {
+    res.set(expected.headers);
     sendError(res, expected.statusCode, expected.code, expected.message);
     return;
   }

@@ -8,6 +8,7 @@ import type { AppDatabase } from '../db/database.js';
 import { validateBody } from '../validate-body.js';
 import { loginSchema, passwordSchema, registerSchema } from './auth.schemas.js';
 import { currentSessionId, currentUser } from './authentication.js';
+import { LoginAttempts } from './login-attempts.js';
 import { sessions } from './sessions.table.js';
 import { clearTokenCookie, setTokenCookie } from './token-cookie.js';
 import { users } from './users.table.js';
@@ -28,6 +29,7 @@ export interface AuthSettings {
 export function authRoutes(db: AppDatabase, { tokenSecret, secureCookie }: AuthSettings): Router {
   const router = Router();
   const tokenKey = new TextEncoder().encode(tokenSecret);
+  const loginAttempts = new LoginAttempts();
 
   router.post('/auth/register', async (req, res) => {
     const { email, password } = validateBody(registerSchema, req.body);
@@ -48,12 +50,15 @@ export function authRoutes(db: AppDatabase, { tokenSecret, secureCookie }: AuthS
 
   router.post('/auth/login', async (req, res) => {
     const { email, password } = validateBody(loginSchema, req.body);
-    const user = db.select().from(users).where(eq(users.email, email)).get();
-    const hashMatches = await bcrypt.compare(password, user?.passwordHash ?? UNKNOWN_USER_HASH);
-    // bcrypt can match a password that breaks the rules: it treats "x" and "x\0x" as the same key.
-    const isValidPassword = hashMatches && passwordSchema.safeParse(password).success;
+    const user = await loginAttempts.attempt(email, async () => {
+      const found = db.select().from(users).where(eq(users.email, email)).get();
+      const hashMatches = await bcrypt.compare(password, found?.passwordHash ?? UNKNOWN_USER_HASH);
+      // bcrypt can match a password that breaks the rules: it treats "x" and "x\0x" as the same key.
+      const isValidPassword = hashMatches && passwordSchema.safeParse(password).success;
+      return found?.isActive && isValidPassword ? found : undefined;
+    });
     // One response for every reason, so that it does not reveal whether the email exists.
-    if (!user?.isActive || !isValidPassword) {
+    if (!user) {
       throw new ApiError(401, 'UNAUTHORIZED', 'Invalid email or password');
     }
 

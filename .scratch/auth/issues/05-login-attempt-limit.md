@@ -6,7 +6,7 @@
 
 **Blocked by:** 02-login
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The first five consecutive failed attempts for one email answer 401. Then login for that email is blocked for 3 minutes.
 - [ ] During the block, every attempt answers 429 `TOO_MANY_REQUESTS` with a `Retry-After` header, even with the correct password.

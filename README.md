@@ -58,10 +58,21 @@ It answers `200 {"id":1,"email":"ivan@example.com"}` and sets the cookie `token`
 | 400    | `BAD_REQUEST`       | The body is missing or malformed, a field is missing, or the email format is invalid |
 | 401    | `UNAUTHORIZED`      | The email or the password is wrong, or the User is inactive                          |
 | 413    | `PAYLOAD_TOO_LARGE` | The body is over 100 KB                                                              |
+| 429    | `TOO_MANY_REQUESTS` | Too many failed attempts for this email. See [Login attempts](#login-attempts)       |
 
 The 401 response is the same for every reason, so it does not reveal whether the email exists.
 
 Each login creates a new session. Other sessions of the User stay valid.
+
+### Login attempts
+
+Five consecutive failed attempts for one email block login for that email for 3 minutes. During the block, every attempt answers 429, even with the correct password. The `Retry-After` header gives the number of seconds to wait. Existing sessions keep working.
+
+- Unknown emails are counted and blocked in the same way.
+- A successful login resets the counter. It also resets when the block ends, or 3 minutes after the last failure.
+- Attempts in progress count toward the limit. If they take all the remaining attempts, another one answers 429 with `Retry-After: 1`.
+- Requests that answer 400 or 413 are not counted.
+- The counters are in the memory of the server process. A restart clears them.
 
 ## Authentication
 
