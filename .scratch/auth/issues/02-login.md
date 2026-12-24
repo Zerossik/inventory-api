@@ -6,7 +6,7 @@
 
 **Blocked by:** 01-register
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /auth/login` with correct credentials answers 200 with `id` and `email`, and sets the token cookie.
 - [ ] Letter case and surrounding whitespace in the email, and surrounding whitespace in the password, do not matter.
