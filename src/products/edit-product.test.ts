@@ -1,15 +1,13 @@
 import request from 'supertest';
 import { beforeAll, expect, test } from 'vitest';
-import { openDatabase } from '../db/database.js';
 import { logInAgent, testApp } from '../test-app.js';
-import { movements } from './movements.table.js';
 
 // The tests share one application, because a login is slow. Each test uses its own SKUs.
-const db = openDatabase(':memory:');
+const app = testApp();
 let agent: Awaited<ReturnType<typeof logInAgent>>;
 
 beforeAll(async () => {
-  agent = await logInAgent(testApp({ db }));
+  agent = await logInAgent(app);
 });
 
 async function createProduct(sku: string) {
@@ -113,11 +111,8 @@ test('a different Unit answers 409 after the first Movement and changes no field
 
 test('a different Unit answers 409 when the Movements add up to a zero Balance', async () => {
   const product = await createProduct('moved-5');
-  const income = await agent.post(`/products/${product.id}/incomes`).send({ quantity: 1.5 }).expect(201);
-  // The API has no Write-off yet, so the test records it in the database.
-  db.insert(movements)
-    .values({ productId: product.id, type: 'write-off', quantity: 1500, userId: income.body.user.id })
-    .run();
+  await agent.post(`/products/${product.id}/incomes`).send({ quantity: 1.5 }).expect(201);
+  await agent.post(`/products/${product.id}/write-offs`).send({ quantity: 1.5 }).expect(201);
   expect((await agent.get(`/products/${product.id}`)).body.balance).toBe(0);
 
   const response = await agent.patch(`/products/${product.id}`).send({ unit: 'l' });
@@ -135,7 +130,7 @@ test.each(['999999', '0', '01', '1abc', 'abc', '%zz'])('PATCH /products/%s answe
 test('PATCH /products/:id answers 401 without a valid session', async () => {
   const product = await createProduct('session-1');
 
-  const response = await request(testApp({ db })).patch(`/products/${product.id}`).send({ name: 'Milk' });
+  const response = await request(app).patch(`/products/${product.id}`).send({ name: 'Milk' });
 
   expect(response.status).toBe(401);
   expect(response.body.error.code).toBe('UNAUTHORIZED');
