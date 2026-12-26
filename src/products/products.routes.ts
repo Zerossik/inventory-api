@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { Router } from 'express';
+import { type RequestHandler, Router } from 'express';
 import { ApiError } from '../api-error.js';
 import type { AppDatabase } from '../db/database.js';
 import { validateBody } from '../validate-body.js';
@@ -39,5 +39,26 @@ export function productRoutes(db: AppDatabase): Router {
     res.json(productResponse(findProduct(db, req.params.id)));
   });
 
+  router.post('/products/:id/archive', setArchived(db, true));
+  router.post('/products/:id/unarchive', setArchived(db, false));
+
   return router;
+}
+
+function setArchived(db: AppDatabase, isArchived: boolean): RequestHandler<{ id: string }> {
+  return (req, res) => {
+    // One transaction, so no Movement can change the Balance between the check and the update.
+    const product = db.transaction(
+      (tx) => {
+        const found = findProduct(tx, req.params.id);
+        if (isArchived && found.balance > 0) {
+          throw new ApiError(409, 'CONFLICT', 'A Product with a Balance above zero cannot be archived');
+        }
+        tx.update(products).set({ isArchived }).where(eq(products.id, found.id)).run();
+        return { ...found, isArchived };
+      },
+      { behavior: 'immediate' },
+    );
+    res.json(productResponse(product));
+  };
 }

@@ -137,6 +137,24 @@ It answers `201` with the Product, whose Balance is zero, or an [error](#errors)
 | 401    | `UNAUTHORIZED` | There is no valid session                          |
 | 404    | `NOT_FOUND`    | The Product does not exist, or the id is malformed |
 
+### Archive a Product
+
+`POST /products/:id/archive` archives a Product that the shop no longer keeps. `POST /products/:id/unarchive` returns it from the archive. Neither needs a body.
+
+- An Archived Product leaves the main list. It still opens on its own, and its Movements remain.
+- Its Balance must be zero. Write off the rest before you archive the Product.
+- It accepts no Incomes or Write-offs until it returns from the archive.
+- Its SKU stays occupied.
+- Archiving an Archived Product, or unarchiving an active one, succeeds and changes nothing.
+
+Both answer `200` with the Product, or an [error](#errors):
+
+| Status | Code           | Reason                                             |
+| ------ | -------------- | -------------------------------------------------- |
+| 401    | `UNAUTHORIZED` | There is no valid session                          |
+| 404    | `NOT_FOUND`    | The Product does not exist, or the id is malformed |
+| 409    | `CONFLICT`     | Only for archiving: the Balance is above zero      |
+
 ## Movements
 
 A Movement is a permanent record that a quantity of a Product entered or left the warehouse. Every endpoint in this section requires a valid session. A Movement has this format:
@@ -183,6 +201,7 @@ It answers `201` with the Movement, or an [error](#errors):
 | 400    | `BAD_REQUEST`       | The body is missing, malformed or invalid          |
 | 401    | `UNAUTHORIZED`      | There is no valid session                          |
 | 404    | `NOT_FOUND`         | The Product does not exist, or the id is malformed |
+| 409    | `CONFLICT`          | The Product is archived                            |
 | 413    | `PAYLOAD_TOO_LARGE` | The body is over 100 KB                            |
 
 ### Record a Write-off
@@ -202,7 +221,7 @@ It answers `201` with the Movement, or an [error](#errors):
 | 400    | `BAD_REQUEST`       | The body is missing, malformed or invalid          |
 | 401    | `UNAUTHORIZED`      | There is no valid session                          |
 | 404    | `NOT_FOUND`         | The Product does not exist, or the id is malformed |
-| 409    | `CONFLICT`          | The Write-off is larger than the Balance           |
+| 409    | `CONFLICT`          | The Write-off is larger than the Balance, or the Product is archived |
 | 413    | `PAYLOAD_TOO_LARGE` | The body is over 100 KB                            |
 
 ## Commands

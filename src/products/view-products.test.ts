@@ -1,9 +1,6 @@
-import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { expect, test } from 'vitest';
-import { openDatabase } from '../db/database.js';
 import { logInAgent, testApp } from '../test-app.js';
-import { products } from './products.table.js';
 
 test('GET /products answers 200 with an empty list when there are no Products', async () => {
   const agent = await logInAgent(testApp());
@@ -67,10 +64,9 @@ test('a created Product is in the list and on its own in the same format', async
 });
 
 test('an Archived Product is not in the list, but opens on its own', async () => {
-  const db = openDatabase(':memory:');
-  const agent = await logInAgent(testApp({ db }));
+  const agent = await logInAgent(testApp());
   const { body } = await agent.post('/products').send({ name: 'Milk', sku: 'MILK-1', unit: 'l' });
-  db.update(products).set({ isArchived: true }).where(eq(products.id, body.id)).run();
+  await agent.post(`/products/${body.id}/archive`).expect(200);
 
   const list = await agent.get('/products');
   const one = await agent.get(`/products/${body.id}`);

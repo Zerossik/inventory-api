@@ -27,6 +27,9 @@ function recordMovement(db: AppDatabase, type: MovementType): RequestHandler<{ i
       (tx) => {
         const product = findProduct(tx, req.params.id);
         const values = validateBody(movementSchemas[product.unit], req.body);
+        if (product.isArchived) {
+          throw new ApiError(409, 'CONFLICT', 'The Product is archived');
+        }
         if (type === 'write-off' && values.quantity > product.balance) {
           const available = `${fromThousandths(product.balance)} ${product.unit}`;
           throw new ApiError(409, 'CONFLICT', `The Write-off exceeds the Balance. Available quantity: ${available}`);
