@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { logInAgent, testApp } from '../test-app.js';
+import { balances, createProduct, expectConflict } from './test-helpers.js';
 
 // The tests share one application, because a login is slow. Each test creates its own Products.
 const app = testApp();
@@ -16,7 +17,7 @@ afterEach(() => {
 
 test('POST /products/:id/write-offs answers 201 with the Movement', async () => {
   const me = await agent.get('/auth/me').expect(200);
-  const id = await createProduct('kg', 5);
+  const id = await createProductWithIncomes('kg', 5);
   // Only the date is fake: the requests need real timers.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date() });
   const now = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
@@ -37,7 +38,7 @@ test('POST /products/:id/write-offs answers 201 with the Movement', async () => 
 test('the author, the time and the type come from the server, even if the body has others', async () => {
   const olha = await logInAgent(app, 'olha@example.com');
   const me = await olha.get('/auth/me').expect(200);
-  const id = await createProduct('pcs', 3);
+  const id = await createProductWithIncomes('pcs', 3);
   const past = '2020-01-01T00:00:00.000Z';
 
   const response = await olha.post(`/products/${id}/write-offs`).send({
@@ -52,19 +53,19 @@ test('the author, the time and the type come from the server, even if the body h
   expect(response.body.type).toBe('write-off');
   expect(response.body.user).toEqual({ id: me.body.id, email: 'olha@example.com' });
   expect(Date.parse(response.body.createdAt)).toBeGreaterThan(Date.parse(past));
-  expect(await balances(id)).toEqual({ one: 2, inList: 2 });
+  expect(await balances(agent, id)).toEqual({ one: 2, inList: 2 });
 });
 
 test('each Write-off immediately lowers the Balance of its own Product only', async () => {
-  const flour = await createProduct('kg', 5);
-  const nails = await createProduct('pcs', 7);
+  const flour = await createProductWithIncomes('kg', 5);
+  const nails = await createProductWithIncomes('pcs', 7);
 
   await writeOff(flour, { quantity: 1.5 }).expect(201);
-  expect(await balances(flour)).toEqual({ one: 3.5, inList: 3.5 });
+  expect(await balances(agent, flour)).toEqual({ one: 3.5, inList: 3.5 });
 
   await writeOff(flour, { quantity: 0.001 }).expect(201);
-  expect(await balances(flour)).toEqual({ one: 3.499, inList: 3.499 });
-  expect(await balances(nails)).toEqual({ one: 7, inList: 7 });
+  expect(await balances(agent, flour)).toEqual({ one: 3.499, inList: 3.499 });
+  expect(await balances(agent, nails)).toEqual({ one: 7, inList: 7 });
 });
 
 test.each([
@@ -73,11 +74,11 @@ test.each([
   ['l', Array(10).fill(0.1), 1],
   ['m', [1.005, 4.35, 8.2], 13.555],
 ])('a Write-off of the whole Balance in %s after Incomes of %j leaves exactly 0', async (unit, incomes, quantity) => {
-  const id = await createProduct(unit, ...incomes);
+  const id = await createProductWithIncomes(unit, ...incomes);
 
   await writeOff(id, { quantity }).expect(201);
 
-  expect(await balances(id)).toEqual({ one: 0, inList: 0 });
+  expect(await balances(agent, id)).toEqual({ one: 0, inList: 0 });
 });
 
 test.each([
@@ -87,24 +88,24 @@ test.each([
 ])(
   'a Write-off in %s larger than the Balance answers 409 with the available quantity and records nothing',
   async (unit, incomes, quantity, available) => {
-    const id = await createProduct(unit, ...incomes);
+    const id = await createProductWithIncomes(unit, ...incomes);
 
     expectConflict(
       await writeOff(id, { quantity }),
       `The Write-off exceeds the Balance. Available quantity: ${available} ${unit}`,
     );
-    expect(await balances(id)).toEqual({ one: available, inList: available });
+    expect(await balances(agent, id)).toEqual({ one: available, inList: available });
   },
 );
 
 test('of simultaneous Write-offs that together exceed the Balance, only those that fit succeed', async () => {
-  const id = await createProduct('kg', 1);
+  const id = await createProductWithIncomes('kg', 1);
 
   const responses = await Promise.all(Array.from({ length: 10 }, () => writeOff(id, { quantity: 0.3 })));
 
   const statuses = responses.map((response) => response.status).sort();
   expect(statuses).toEqual([201, 201, 201, 409, 409, 409, 409, 409, 409, 409]);
-  expect(await balances(id)).toEqual({ one: 0.1, inList: 0.1 });
+  expect(await balances(agent, id)).toEqual({ one: 0.1, inList: 0.1 });
 });
 
 // The Balance is above the limit, so only the limit can reject the quantity.
@@ -114,7 +115,7 @@ test.each([
   ['pcs', 1],
   ['pcs', 1_000_000],
 ])('a quantity in %s of %d is accepted', async (unit, quantity) => {
-  const id = await createProduct(unit, 1_000_000, 2);
+  const id = await createProductWithIncomes(unit, 1_000_000, 2);
 
   const response = await writeOff(id, { quantity });
 
@@ -133,7 +134,7 @@ test.each([
   ['kg', { quantity: 1, comment: 'я'.repeat(501) }, /comment/],
   ['kg', undefined, /body/],
 ])('in %s, the body %j answers 400 and records nothing', async (unit, body, reason) => {
-  const id = await createProduct(unit, 1_000_000, 2);
+  const id = await createProductWithIncomes(unit, 1_000_000, 2);
 
   const response = await writeOff(id, body);
 
@@ -141,11 +142,11 @@ test.each([
   expect(response.body).toEqual({
     error: { statusCode: 400, code: 'BAD_REQUEST', message: expect.stringMatching(reason) },
   });
-  expect(await balances(id)).toEqual({ one: 1_000_002, inList: 1_000_002 });
+  expect(await balances(agent, id)).toEqual({ one: 1_000_002, inList: 1_000_002 });
 });
 
 test.each([undefined, '', ' \n '])('the comment %j is returned as null', async (comment) => {
-  const id = await createProduct('kg', 1);
+  const id = await createProductWithIncomes('kg', 1);
 
   const response = await writeOff(id, { quantity: 1, comment });
 
@@ -161,25 +162,18 @@ test.each(['999999', '0', '01', 'abc'])('the Product id %s answers 404', async (
 });
 
 test('POST /products/:id/write-offs answers 401 without a valid session and records nothing', async () => {
-  const id = await createProduct('kg', 2);
+  const id = await createProductWithIncomes('kg', 2);
 
   const response = await request(app).post(`/products/${id}/write-offs`).send({ quantity: 1 });
 
   expect(response.status).toBe(401);
   expect(response.body.error.code).toBe('UNAUTHORIZED');
-  expect(await balances(id)).toEqual({ one: 2, inList: 2 });
+  expect(await balances(agent, id)).toEqual({ one: 2, inList: 2 });
 });
 
-let lastSku = 0;
-
 /** Creates a Product with the Unit, records an Income for each quantity, and returns the id of the Product. */
-async function createProduct(unit: string, ...incomes: number[]): Promise<number> {
-  lastSku += 1;
-  const response = await agent
-    .post('/products')
-    .send({ name: 'Flour', sku: `OUT-${lastSku}`, unit })
-    .expect(201);
-  const { id } = response.body;
+async function createProductWithIncomes(unit: string, ...incomes: number[]): Promise<number> {
+  const { id } = await createProduct(agent, { unit });
   for (const quantity of incomes) {
     await agent.post(`/products/${id}/incomes`).send({ quantity }).expect(201);
   }
@@ -188,17 +182,4 @@ async function createProduct(unit: string, ...incomes: number[]): Promise<number
 
 function writeOff(productId: number | string, body?: object) {
   return agent.post(`/products/${productId}/write-offs`).send(body);
-}
-
-/** Returns the Balance of the Product on its own and in the list. */
-async function balances(id: number) {
-  const one = await agent.get(`/products/${id}`).expect(200);
-  const list = await agent.get('/products').expect(200);
-  const inList = list.body.items.find((product: { id: number }) => product.id === id);
-  return { one: one.body.balance, inList: inList?.balance };
-}
-
-function expectConflict(response: request.Response, message: string) {
-  expect(response.status).toBe(409);
-  expect(response.body).toEqual({ error: { statusCode: 409, code: 'CONFLICT', message } });
 }

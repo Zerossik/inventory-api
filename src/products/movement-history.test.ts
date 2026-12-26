@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { users } from '../auth/users.table.js';
 import { openDatabase } from '../db/database.js';
 import { logInAgent, testApp } from '../test-app.js';
+import { createProduct } from './test-helpers.js';
 
 // The tests share one application, because a login is slow. Each test creates its own Products.
 const db = openDatabase(':memory:');
@@ -15,8 +16,8 @@ beforeAll(async () => {
 });
 
 test('GET /products/:id/movements answers 200 with the Movements of the Product only, newest first', async () => {
-  const flour = await createProduct();
-  const nails = await createProduct();
+  const { id: flour } = await createProduct(agent);
+  const { id: nails } = await createProduct(agent);
   const first = await agent.post(`/products/${flour}/incomes`).send({ quantity: 1.5, comment: 'З ринку' }).expect(201);
   await recordIncomes(nails, 1);
   const second = await agent.post(`/products/${flour}/write-offs`).send({ quantity: 0.5 }).expect(201);
@@ -37,14 +38,16 @@ test('GET /products/:id/movements answers 200 with the Movements of the Product 
 });
 
 test('the history of a Product without Movements is empty', async () => {
-  const response = await history(await createProduct());
+  const { id } = await createProduct(agent);
+
+  const response = await history(id);
 
   expect(response.status).toBe(200);
   expect(response.body).toEqual({ items: [], nextBefore: null });
 });
 
 test('nextBefore leads through the pages and is null on the last one, even if that page is full', async () => {
-  const product = await createProduct();
+  const { id: product } = await createProduct(agent);
   const [m1, m2, m3, m4] = await recordIncomes(product, 4);
 
   expect(await page(product, '?limit=3')).toEqual({ ids: [m4, m3, m2], nextBefore: m2 });
@@ -57,7 +60,7 @@ test('nextBefore leads through the pages and is null on the last one, even if th
 });
 
 test('Movements recorded between two page requests cause no repeated or missing items', async () => {
-  const product = await createProduct();
+  const { id: product } = await createProduct(agent);
   const [m1, m2, m3, m4] = await recordIncomes(product, 4);
 
   const first = await page(product, '?limit=2');
@@ -69,7 +72,7 @@ test('Movements recorded between two page requests cause no repeated or missing 
 });
 
 test('a page has 50 Movements by default and at most 100', async () => {
-  const product = await createProduct();
+  const { id: product } = await createProduct(agent);
   const ids = (await recordIncomes(product, 101)).reverse();
 
   expect(await page(product)).toEqual({ ids: ids.slice(0, 50), nextBefore: ids[49] });
@@ -80,7 +83,7 @@ test('a page has 50 Movements by default and at most 100', async () => {
 describe.each(['limit', 'before'])('the query parameter %s', (name) => {
   let product: number;
   beforeAll(async () => {
-    product = await createProduct();
+    ({ id: product } = await createProduct(agent));
   });
 
   test.each([
@@ -104,11 +107,15 @@ describe.each(['limit', 'before'])('the query parameter %s', (name) => {
 });
 
 test('a limit of 101 answers 400', async () => {
-  expectInvalidQuery(await history(await createProduct(), '?limit=101'), 'limit');
+  const { id } = await createProduct(agent);
+
+  expectInvalidQuery(await history(id, '?limit=101'), 'limit');
 });
 
 test('the error message names each invalid parameter and does not repeat the submitted values', async () => {
-  const response = await history(await createProduct(), '?limit=secret1&before=secret2');
+  const { id } = await createProduct(agent);
+
+  const response = await history(id, '?limit=secret1&before=secret2');
 
   expect(response.status).toBe(400);
   expect(response.body.error.message).toMatch(/limit: .+; before: /);
@@ -117,7 +124,7 @@ test('the error message names each invalid parameter and does not repeat the sub
 
 test('each Movement shows its own author, even if that User is now inactive', async () => {
   const olha = await logInAgent(app, 'olha@example.com');
-  const product = await createProduct();
+  const { id: product } = await createProduct(agent);
   await recordIncomes(product, 1);
   await olha.post(`/products/${product}/incomes`).send({ quantity: 1 }).expect(201);
   db.update(users).set({ isActive: false }).where(eq(users.email, 'olha@example.com')).run();
@@ -132,7 +139,7 @@ test('each Movement shows its own author, even if that User is now inactive', as
 });
 
 test('an Archived Product still shows its history', async () => {
-  const product = await createProduct();
+  const { id: product } = await createProduct(agent);
   const [income] = await recordIncomes(product, 1);
   const writeOff = await agent.post(`/products/${product}/write-offs`).send({ quantity: 1 }).expect(201);
   await agent.post(`/products/${product}/archive`).expect(200);
@@ -148,23 +155,13 @@ test.each(['999999', '0', '-1', '01', '1.0', 'abc', '9'.repeat(30)])('the Produc
 });
 
 test('GET /products/:id/movements answers 401 without a valid session', async () => {
-  const response = await request(app).get(`/products/${await createProduct()}/movements`);
+  const { id } = await createProduct(agent);
+
+  const response = await request(app).get(`/products/${id}/movements`);
 
   expect(response.status).toBe(401);
   expect(response.body.error.code).toBe('UNAUTHORIZED');
 });
-
-let lastSku = 0;
-
-/** Creates a Product and returns its id. */
-async function createProduct(): Promise<number> {
-  lastSku += 1;
-  const response = await agent
-    .post('/products')
-    .send({ name: 'Flour', sku: `HIS-${lastSku}`, unit: 'kg' })
-    .expect(201);
-  return response.body.id;
-}
 
 /** Records Incomes one after another and returns their ids, oldest first. */
 async function recordIncomes(productId: number, count: number): Promise<number[]> {

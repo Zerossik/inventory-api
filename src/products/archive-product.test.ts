@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { beforeAll, expect, test } from 'vitest';
 import { logInAgent, testApp } from '../test-app.js';
+import { createProduct, expectConflict } from './test-helpers.js';
 
 // The tests share one application, because a login is slow. Each test creates its own Products.
 const app = testApp();
@@ -11,7 +12,7 @@ beforeAll(async () => {
 });
 
 test('POST /products/:id/archive answers 200 with the Archived Product, which still opens on its own', async () => {
-  const product = await createProduct();
+  const product = await createProduct(agent);
 
   const response = await agent.post(`/products/${product.id}/archive`);
 
@@ -21,7 +22,7 @@ test('POST /products/:id/archive answers 200 with the Archived Product, which st
 });
 
 test('archiving with a Balance above zero answers 409 and changes nothing', async () => {
-  const product = await createProduct();
+  const product = await createProduct(agent);
   await record(product.id, 'incomes', 0.001).expect(201);
 
   const response = await agent.post(`/products/${product.id}/archive`);
@@ -31,8 +32,8 @@ test('archiving with a Balance above zero answers 409 and changes nothing', asyn
 });
 
 test('archiving changes only the Product with the id', async () => {
-  const product = await createProduct();
-  const other = await createProduct();
+  const product = await createProduct(agent);
+  const other = await createProduct(agent);
 
   await agent.post(`/products/${product.id}/archive`).expect(200);
 
@@ -40,22 +41,26 @@ test('archiving changes only the Product with the id', async () => {
 });
 
 test('a Product returned from the archive keeps its Movements and accepts new ones', async () => {
-  const product = await createProduct();
+  const product = await createProduct(agent);
   await record(product.id, 'incomes', 1.5).expect(201);
   await record(product.id, 'write-offs', 1.5).expect(201);
+  const before = await agent.get(`/products/${product.id}/movements`).expect(200);
+  expect(before.body.items).toHaveLength(2);
   await agent.post(`/products/${product.id}/archive`).expect(200);
 
   const response = await agent.post(`/products/${product.id}/unarchive`);
 
   expect(response.status).toBe(200);
   expect(response.body).toEqual(product);
-  await record(product.id, 'incomes', 2).expect(201);
-  await record(product.id, 'write-offs', 0.5).expect(201);
+  const income = await record(product.id, 'incomes', 2).expect(201);
+  const writeOff = await record(product.id, 'write-offs', 0.5).expect(201);
+  const after = await agent.get(`/products/${product.id}/movements`).expect(200);
+  expect(after.body.items).toEqual([writeOff.body, income.body, ...before.body.items]);
   expect(await viewProduct(product.id)).toEqual({ ...product, balance: 1.5 });
 });
 
 test('archiving an Archived Product answers 200 and changes nothing', async () => {
-  const product = await createProduct();
+  const product = await createProduct(agent);
   await agent.post(`/products/${product.id}/archive`).expect(200);
 
   const response = await agent.post(`/products/${product.id}/archive`);
@@ -66,7 +71,7 @@ test('archiving an Archived Product answers 200 and changes nothing', async () =
 });
 
 test('unarchiving an active Product answers 200 and changes nothing', async () => {
-  const product = await createProduct();
+  const product = await createProduct(agent);
   await record(product.id, 'incomes', 1.5).expect(201);
 
   const response = await agent.post(`/products/${product.id}/unarchive`);
@@ -79,7 +84,7 @@ test('unarchiving an active Product answers 200 and changes nothing', async () =
 test.each(['incomes', 'write-offs'] as const)(
   'POST /products/:id/%s of an Archived Product answers 409 and records nothing',
   async (path) => {
-    const product = await createProduct();
+    const product = await createProduct(agent);
     await agent.post(`/products/${product.id}/archive`).expect(200);
 
     const response = await record(product.id, path, 1);
@@ -90,7 +95,7 @@ test.each(['incomes', 'write-offs'] as const)(
 );
 
 test('simultaneous archiving and Incomes never leave an Archived Product with a Balance', async () => {
-  const product = await createProduct();
+  const product = await createProduct(agent);
 
   const [archiving, income] = await Promise.all([
     agent.post(`/products/${product.id}/archive`),
@@ -109,7 +114,7 @@ test.each([
   ['Latin', 'arc-used', 'Arc-Used'],
   ['Cyrillic', 'цвях-арх', 'Цвях-Арх'],
 ])('the SKU of an Archived Product stays occupied: %s', async (_letters, sku, sameSku) => {
-  const product = await createProduct(sku);
+  const product = await createProduct(agent, { sku });
   await agent.post(`/products/${product.id}/archive`).expect(200);
 
   const response = await agent.post('/products').send({ name: 'Nail', sku: sameSku, unit: 'pcs' });
@@ -132,8 +137,8 @@ test.each(['archive', 'unarchive'])(
 );
 
 test('archiving and unarchiving answer 401 without a valid session and change nothing', async () => {
-  const active = await createProduct();
-  const archived = await createProduct();
+  const active = await createProduct(agent);
+  const archived = await createProduct(agent);
   await agent.post(`/products/${archived.id}/archive`).expect(200);
 
   for (const path of [`/products/${active.id}/archive`, `/products/${archived.id}/unarchive`]) {
@@ -146,18 +151,6 @@ test('archiving and unarchiving answer 401 without a valid session and change no
   expect((await viewProduct(archived.id)).isArchived).toBe(true);
 });
 
-let lastSku = 0;
-
-/** Creates a Product, by default with a new SKU, and returns it. */
-async function createProduct(sku?: string) {
-  lastSku += 1;
-  const { body } = await agent
-    .post('/products')
-    .send({ name: 'Flour', sku: sku ?? `ARC-${lastSku}`, unit: 'kg' })
-    .expect(201);
-  return body;
-}
-
 async function viewProduct(id: number) {
   const { body } = await agent.get(`/products/${id}`).expect(200);
   return body;
@@ -165,9 +158,4 @@ async function viewProduct(id: number) {
 
 function record(productId: number, path: 'incomes' | 'write-offs', quantity: number) {
   return agent.post(`/products/${productId}/${path}`).send({ quantity });
-}
-
-function expectConflict(response: request.Response, message: string) {
-  expect(response.status).toBe(409);
-  expect(response.body).toEqual({ error: { statusCode: 409, code: 'CONFLICT', message } });
 }

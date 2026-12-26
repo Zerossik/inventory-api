@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { logInAgent, testApp } from '../test-app.js';
+import { balances, createProduct } from './test-helpers.js';
 
 // The tests share one application, because a login is slow. Each test creates its own Products.
 const app = testApp();
@@ -16,7 +17,7 @@ afterEach(() => {
 
 test('POST /products/:id/incomes answers 201 with the Movement', async () => {
   const me = await agent.get('/auth/me').expect(200);
-  const id = await createProduct('kg');
+  const { id } = await createProduct(agent, { unit: 'kg' });
   // Only the date is fake: the requests need real timers.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date() });
   const now = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
@@ -37,7 +38,7 @@ test('POST /products/:id/incomes answers 201 with the Movement', async () => {
 test('the author and the time come from the server, even if the body has others', async () => {
   const olha = await logInAgent(app, 'olha@example.com');
   const me = await olha.get('/auth/me').expect(200);
-  const id = await createProduct('pcs');
+  const { id } = await createProduct(agent, { unit: 'pcs' });
   const past = '2020-01-01T00:00:00.000Z';
 
   const response = await olha.post(`/products/${id}/incomes`).send({
@@ -52,22 +53,22 @@ test('the author and the time come from the server, even if the body has others'
   expect(response.body.type).toBe('income');
   expect(response.body.user).toEqual({ id: me.body.id, email: 'olha@example.com' });
   expect(Date.parse(response.body.createdAt)).toBeGreaterThan(Date.parse(past));
-  expect(await balances(id)).toEqual({ one: 1, inList: 1 });
+  expect(await balances(agent, id)).toEqual({ one: 1, inList: 1 });
 });
 
 test('each Income immediately changes the Balance of its own Product only', async () => {
-  const flour = await createProduct('kg');
-  const nails = await createProduct('pcs');
-  const empty = await createProduct('m');
+  const { id: flour } = await createProduct(agent, { unit: 'kg' });
+  const { id: nails } = await createProduct(agent, { unit: 'pcs' });
+  const { id: empty } = await createProduct(agent, { unit: 'm' });
 
   await recordIncome(flour, { quantity: 1.5 }).expect(201);
-  expect(await balances(flour)).toEqual({ one: 1.5, inList: 1.5 });
+  expect(await balances(agent, flour)).toEqual({ one: 1.5, inList: 1.5 });
 
   await recordIncome(nails, { quantity: 7 }).expect(201);
   await recordIncome(flour, { quantity: 2.25 }).expect(201);
-  expect(await balances(flour)).toEqual({ one: 3.75, inList: 3.75 });
-  expect(await balances(nails)).toEqual({ one: 7, inList: 7 });
-  expect(await balances(empty)).toEqual({ one: 0, inList: 0 });
+  expect(await balances(agent, flour)).toEqual({ one: 3.75, inList: 3.75 });
+  expect(await balances(agent, nails)).toEqual({ one: 7, inList: 7 });
+  expect(await balances(agent, empty)).toEqual({ one: 0, inList: 0 });
 });
 
 test.each([
@@ -75,19 +76,19 @@ test.each([
   [Array(10).fill(0.1), 1],
   [[999_999.999, 0.001, 1.005], 1_000_001.005],
 ])('Incomes of %j give the exact Balance %d', async (quantities, balance) => {
-  const id = await createProduct('kg');
+  const { id } = await createProduct(agent, { unit: 'kg' });
 
   for (const quantity of quantities) {
     await recordIncome(id, { quantity }).expect(201);
   }
 
-  expect(await balances(id)).toEqual({ one: balance, inList: balance });
+  expect(await balances(agent, id)).toEqual({ one: balance, inList: balance });
 });
 
 describe.each(['kg', 'l', 'm'])('a quantity in %s', (unit) => {
   let id: number;
   beforeAll(async () => {
-    id = await createProduct(unit);
+    ({ id } = await createProduct(agent, { unit }));
   });
 
   // Some of these decimals, such as 1.001 and 1.005, do not give a whole number when multiplied by 1000.
@@ -112,7 +113,7 @@ describe.each(['kg', 'l', 'm'])('a quantity in %s', (unit) => {
 describe.each(['pcs', 'ml'])('a quantity in %s', (unit) => {
   let id: number;
   beforeAll(async () => {
-    id = await createProduct(unit);
+    ({ id } = await createProduct(agent, { unit }));
   });
 
   test.each([1, 2, 999_999, 1_000_000])('%d is accepted and returned unchanged', async (quantity) => {
@@ -138,10 +139,10 @@ test.each([
   ['a comment of 501 characters', { quantity: 1, comment: 'я'.repeat(501) }, /comment/],
   ['a missing body', undefined, /body/],
 ])('%s answers 400 and records nothing', async (_case, body, reason) => {
-  const id = await createProduct('kg');
+  const { id } = await createProduct(agent, { unit: 'kg' });
 
   expectInvalid(await recordIncome(id, body), reason);
-  expect(await balances(id)).toEqual({ one: 0, inList: 0 });
+  expect(await balances(agent, id)).toEqual({ one: 0, inList: 0 });
 });
 
 test.each([
@@ -151,7 +152,7 @@ test.each([
   ['only spaces', ' \n ', null],
   ['of 500 characters, without surrounding spaces', ` ${'я'.repeat(500)} `, 'я'.repeat(500)],
 ])('a comment that is %s is accepted', async (_case, comment, expected) => {
-  const id = await createProduct('kg');
+  const { id } = await createProduct(agent, { unit: 'kg' });
 
   const response = await recordIncome(id, { quantity: 1, comment });
 
@@ -167,37 +168,17 @@ test.each(['999999', '0', '-1', '01', '1.0', 'abc', '9'.repeat(30)])('the Produc
 });
 
 test('POST /products/:id/incomes answers 401 without a valid session and records nothing', async () => {
-  const id = await createProduct('kg');
+  const { id } = await createProduct(agent, { unit: 'kg' });
 
   const response = await request(app).post(`/products/${id}/incomes`).send({ quantity: 1 });
 
   expect(response.status).toBe(401);
   expect(response.body.error.code).toBe('UNAUTHORIZED');
-  expect(await balances(id)).toEqual({ one: 0, inList: 0 });
+  expect(await balances(agent, id)).toEqual({ one: 0, inList: 0 });
 });
-
-let lastSku = 0;
-
-/** Creates a Product with the Unit and returns its id. */
-async function createProduct(unit: string): Promise<number> {
-  lastSku += 1;
-  const response = await agent
-    .post('/products')
-    .send({ name: 'Flour', sku: `INC-${lastSku}`, unit })
-    .expect(201);
-  return response.body.id;
-}
 
 function recordIncome(productId: number | string, body?: object) {
   return agent.post(`/products/${productId}/incomes`).send(body);
-}
-
-/** Returns the Balance of the Product on its own and in the list. */
-async function balances(id: number) {
-  const one = await agent.get(`/products/${id}`).expect(200);
-  const list = await agent.get('/products').expect(200);
-  const inList = list.body.items.find((product: { id: number }) => product.id === id);
-  return { one: one.body.balance, inList: inList?.balance };
 }
 
 function expectInvalid(response: request.Response, reason: RegExp) {
