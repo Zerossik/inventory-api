@@ -1,6 +1,6 @@
 import type { Request } from 'express';
 import type { z } from 'zod';
-import { validate } from './validate-body.js';
+import { validate } from './validate.js';
 
 /**
  * Returns the validated query parameters, or throws a 400 error that never repeats the submitted values.
