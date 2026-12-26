@@ -32,3 +32,14 @@ export function findProduct(db: DatabaseOrTransaction, id: string): ProductWithB
   }
   return product;
 }
+
+/** Tells whether the Product has any Movements, even if its Balance is zero. */
+export function hasMovements(db: DatabaseOrTransaction, productId: number): boolean {
+  const movement = db
+    .select({ id: movements.id })
+    .from(movements)
+    .where(eq(movements.productId, productId))
+    .limit(1)
+    .get();
+  return movement !== undefined;
+}

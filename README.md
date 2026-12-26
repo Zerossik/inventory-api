@@ -137,6 +137,28 @@ It answers `201` with the Product, whose Balance is zero, or an [error](#errors)
 | 401    | `UNAUTHORIZED` | There is no valid session                          |
 | 404    | `NOT_FOUND`    | The Product does not exist, or the id is malformed |
 
+### Edit a Product
+
+`PATCH /products/:id` changes the name, SKU or Unit of a Product.
+
+```json
+{ "name": "Rye flour", "sku": "fl-2" }
+```
+
+- The body has at least one of `name`, `sku` and `unit`. They follow the same rules as in [Create a Product](#create-a-product). Fields that are not in the body stay the same.
+- The name and the SKU can change at any time. The Balance and the Movements stay the same.
+- The Unit can change only while the Product has no Movements. Sending the current Unit is always accepted.
+
+It answers `200` with the Product, or an [error](#errors). After an error, no field is changed.
+
+| Status | Code                | Reason                                                                                  |
+| ------ | ------------------- | --------------------------------------------------------------------------------------- |
+| 400    | `BAD_REQUEST`       | The body is missing, malformed or invalid, or has none of the fields                    |
+| 401    | `UNAUTHORIZED`      | There is no valid session                                                               |
+| 404    | `NOT_FOUND`         | The Product does not exist, or the id is malformed                                      |
+| 409    | `CONFLICT`          | Another Product uses the SKU, or a different Unit is sent and the Product has Movements |
+| 413    | `PAYLOAD_TOO_LARGE` | The body is over 100 KB                                                                 |
+
 ## Movements
 
 A Movement is a permanent record that a quantity of a Product entered or left the warehouse. Every endpoint in this section requires a valid session. A Movement has this format:

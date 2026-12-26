@@ -6,3 +6,7 @@ const name = z.string().trim().min(1).max(200);
 const sku = z.string().trim().min(1).max(50).toUpperCase();
 
 export const createProductSchema = z.object({ name, sku, unit: z.enum(UNITS) });
+
+export const editProductSchema = createProductSchema
+  .partial()
+  .refine((fields) => Object.keys(fields).length > 0, 'At least one of name, sku or unit is required');
