@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. It has a server, a SQLite database, a health check, User registration, login, logout, authentication and Products.
+Inventory API for a small shop. It has a server, a SQLite database, a health check, User registration, login, logout, authentication, Products and Incomes.
 
 ## Requirements
 
@@ -97,8 +97,10 @@ The token stops working immediately, even if someone copied it. Other sessions o
 Every endpoint in this section requires a valid session. A Product has this format:
 
 ```json
-{ "id": 1, "name": "Flour", "sku": "FL-1", "unit": "kg", "isArchived": false, "balance": 0 }
+{ "id": 1, "name": "Flour", "sku": "FL-1", "unit": "kg", "isArchived": false, "balance": 1.5 }
 ```
+
+The `balance` is the quantity in the warehouse now, in the Unit of the Product. It is calculated from the Movements, so it includes each new one immediately.
 
 ### Create a Product
 
@@ -113,7 +115,7 @@ Every endpoint in this section requires a valid session. A Product has this form
 - Whitespace around the name and the SKU is removed and not counted. Both accept Cyrillic letters.
 - The Unit is `pcs` (pieces), `l` (litres), `ml` (millilitres), `kg` (kilograms) or `m` (metres).
 
-It answers `201` with the Product, or an [error](#errors):
+It answers `201` with the Product, whose Balance is zero, or an [error](#errors):
 
 | Status | Code                | Reason                                    |
 | ------ | ------------------- | ----------------------------------------- |
@@ -134,6 +136,50 @@ It answers `201` with the Product, or an [error](#errors):
 | ------ | -------------- | -------------------------------------------------- |
 | 401    | `UNAUTHORIZED` | There is no valid session                          |
 | 404    | `NOT_FOUND`    | The Product does not exist, or the id is malformed |
+
+## Movements
+
+A Movement is a permanent record that a quantity of a Product entered the warehouse. Every endpoint in this section requires a valid session. A Movement has this format:
+
+```json
+{
+  "id": 1,
+  "type": "income",
+  "quantity": 1.5,
+  "comment": "From the market",
+  "createdAt": "2026-01-01T12:00:00.000Z",
+  "user": { "id": 1, "email": "ivan@example.com" }
+}
+```
+
+The server sets `user` to the User who makes the request, and `createdAt` to the current time in UTC. Values for them in the body have no effect.
+
+### Record an Income
+
+`POST /products/:id/incomes` adds a quantity to the Balance of the Product.
+
+```json
+{ "quantity": 1.5, "comment": "From the market" }
+```
+
+- The quantity is a number in the Unit of the Product:
+
+  | Unit           | Quantity                                     |
+  | -------------- | -------------------------------------------- |
+  | `pcs`, `ml`    | Whole number, 1–1,000,000                    |
+  | `kg`, `l`, `m` | 0.001–1,000,000, with up to 3 decimal places   |
+
+- Decimals are exact: Incomes of 0.1 and 0.2 give a Balance of 0.3.
+- The comment is optional and has at most 500 characters. Whitespace around it is removed and not counted. A missing or empty comment is returned as `null`.
+
+It answers `201` with the Movement, or an [error](#errors):
+
+| Status | Code                | Reason                                             |
+| ------ | ------------------- | -------------------------------------------------- |
+| 400    | `BAD_REQUEST`       | The body is missing, malformed or invalid          |
+| 401    | `UNAUTHORIZED`      | There is no valid session                          |
+| 404    | `NOT_FOUND`         | The Product does not exist, or the id is malformed |
+| 413    | `PAYLOAD_TOO_LARGE` | The body is over 100 KB                            |
 
 ## Commands
 

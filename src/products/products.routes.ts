@@ -3,9 +3,10 @@ import { Router } from 'express';
 import { ApiError } from '../api-error.js';
 import type { AppDatabase } from '../db/database.js';
 import { validateBody } from '../validate-body.js';
+import { findProduct, selectProducts } from './product-queries.js';
 import { productResponse } from './product-response.js';
 import { createProductSchema } from './products.schemas.js';
-import { type Product, products } from './products.table.js';
+import { products } from './products.table.js';
 
 // SQLite ignores letter case only for ASCII, so the list is sorted here. The fixed locale gives one order on every server.
 const collator = new Intl.Collator('uk', { sensitivity: 'accent' });
@@ -21,13 +22,12 @@ export function productRoutes(db: AppDatabase): Router {
     if (!product) {
       throw new ApiError(409, 'CONFLICT', 'SKU is already used');
     }
-    res.status(201).json(productResponse(product));
+    // A new Product has no Movements.
+    res.status(201).json(productResponse({ ...product, balance: 0 }));
   });
 
   router.get('/products', (_req, res) => {
-    const items = db
-      .select()
-      .from(products)
+    const items = selectProducts(db)
       .where(eq(products.isArchived, false))
       .all()
       .sort((a, b) => collator.compare(a.name, b.name) || collator.compare(a.sku, b.sku))
@@ -40,19 +40,4 @@ export function productRoutes(db: AppDatabase): Router {
   });
 
   return router;
-}
-
-/** Returns the Product with the id from the path, or throws a 404 error if the id is unknown or malformed. */
-function findProduct(db: AppDatabase, id: string): Product {
-  const product = /^[1-9]\d*$/.test(id)
-    ? db
-        .select()
-        .from(products)
-        .where(eq(products.id, Number(id)))
-        .get()
-    : undefined;
-  if (!product) {
-    throw new ApiError(404, 'NOT_FOUND', 'Product not found');
-  }
-  return product;
 }

@@ -4,6 +4,7 @@ import { type AuthSettings, authRoutes, sessionRoutes } from './auth/auth.routes
 import { requireAuthentication } from './auth/authentication.js';
 import type { AppDatabase } from './db/database.js';
 import { healthRoutes } from './health/health.routes.js';
+import { movementRoutes } from './products/movements.routes.js';
 import { productRoutes } from './products/products.routes.js';
 
 export function createApp(db: AppDatabase, settings: AuthSettings): Express {
@@ -19,6 +20,7 @@ export function createApp(db: AppDatabase, settings: AuthSettings): Express {
   app.use(requireAuthentication(db, settings));
   app.use(sessionRoutes(db, settings));
   app.use(productRoutes(db));
+  app.use(movementRoutes(db));
 
   app.use((_req, res) => {
     sendError(res, 404, 'NOT_FOUND', 'Route not found');
