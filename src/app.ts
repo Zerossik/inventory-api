@@ -4,6 +4,8 @@ import { type AuthSettings, authRoutes, sessionRoutes } from './auth/auth.routes
 import { requireAuthentication } from './auth/authentication.js';
 import type { AppDatabase } from './db/database.js';
 import { healthRoutes } from './health/health.routes.js';
+import { movementRoutes } from './products/movements.routes.js';
+import { productRoutes } from './products/products.routes.js';
 
 export function createApp(db: AppDatabase, settings: AuthSettings): Express {
   const app = express();
@@ -17,6 +19,8 @@ export function createApp(db: AppDatabase, settings: AuthSettings): Express {
   // Every route below requires authentication. Mount new routes here.
   app.use(requireAuthentication(db, settings));
   app.use(sessionRoutes(db, settings));
+  app.use(productRoutes(db));
+  app.use(movementRoutes(db));
 
   app.use((_req, res) => {
     sendError(res, 404, 'NOT_FOUND', 'Route not found');
@@ -27,7 +31,7 @@ export function createApp(db: AppDatabase, settings: AuthSettings): Express {
 }
 
 export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
-  const expected = error instanceof ApiError ? error : parserError(error);
+  const expected = error instanceof ApiError ? error : (pathError(error) ?? parserError(error));
   if (expected && !res.headersSent) {
     res.set(expected.headers);
     sendError(res, expected.statusCode, expected.code, expected.message);
@@ -41,6 +45,12 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
   }
   sendError(res, 500, 'INTERNAL_ERROR', 'Internal server error');
 };
+
+/** Converts the router's error about a path parameter that cannot be decoded, such as `%zz`. No resource has such a path. */
+function pathError(error: unknown): ApiError | undefined {
+  const isRouterError = error instanceof URIError && 'status' in error && error.status === 400;
+  return isRouterError ? new ApiError(404, 'NOT_FOUND', 'Route not found') : undefined;
+}
 
 /** Converts an error of the JSON parser. Its own message can contain a part of the body, so it is not used. */
 function parserError(error: unknown): ApiError | undefined {

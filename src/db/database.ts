@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 
 // Resolves to the repository root from both src/db and dist/db.
 const migrationsFolder = resolve(import.meta.dirname, '../../drizzle');
@@ -28,3 +29,6 @@ export function openDatabase(path: string) {
 }
 
 export type AppDatabase = ReturnType<typeof openDatabase>;
+
+/** For functions that also work inside a transaction. */
+export type DatabaseOrTransaction = BaseSQLiteDatabase<'sync', SQLite.RunResult>;
