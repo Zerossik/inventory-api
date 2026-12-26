@@ -3,9 +3,10 @@ import { type RequestHandler, Router } from 'express';
 import { ApiError } from '../api-error.js';
 import type { AppDatabase } from '../db/database.js';
 import { validateBody } from '../validate-body.js';
+import { validateQuery } from '../validate-query.js';
 import { findProduct, selectProducts } from './product-queries.js';
 import { productResponse } from './product-response.js';
-import { createProductSchema } from './products.schemas.js';
+import { createProductSchema, productListQuerySchema } from './products.schemas.js';
 import { products } from './products.table.js';
 
 // SQLite ignores letter case only for ASCII, so the list is sorted here. The fixed locale gives one order on every server.
@@ -26,9 +27,10 @@ export function productRoutes(db: AppDatabase): Router {
     res.status(201).json(productResponse({ ...product, balance: 0 }));
   });
 
-  router.get('/products', (_req, res) => {
+  router.get('/products', (req, res) => {
+    const { archived } = validateQuery(productListQuerySchema, req.query);
     const items = selectProducts(db)
-      .where(eq(products.isArchived, false))
+      .where(eq(products.isArchived, archived))
       .all()
       .sort((a, b) => collator.compare(a.name, b.name) || collator.compare(a.sku, b.sku))
       .map(productResponse);

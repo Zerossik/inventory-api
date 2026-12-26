@@ -4,7 +4,6 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { users } from '../auth/users.table.js';
 import { openDatabase } from '../db/database.js';
 import { logInAgent, testApp } from '../test-app.js';
-import { products } from './products.table.js';
 
 // The tests share one application, because a login is slow. Each test creates its own Products.
 const db = openDatabase(':memory:');
@@ -133,10 +132,11 @@ test('each Movement shows its own author, even if that User is now inactive', as
 
 test('an Archived Product still shows its history', async () => {
   const product = await createProduct();
-  const ids = await recordIncomes(product, 1);
-  db.update(products).set({ isArchived: true }).where(eq(products.id, product)).run();
+  const [income] = await recordIncomes(product, 1);
+  const writeOff = await agent.post(`/products/${product}/write-offs`).send({ quantity: 1 }).expect(201);
+  await agent.post(`/products/${product}/archive`).expect(200);
 
-  expect(await page(product)).toEqual({ ids, nextBefore: null });
+  expect(await page(product)).toEqual({ ids: [writeOff.body.id, income], nextBefore: null });
 });
 
 test.each(['999999', '0', '-1', '01', '1.0', 'abc', '9'.repeat(30)])('the Product id %s answers 404', async (id) => {

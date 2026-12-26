@@ -76,6 +76,53 @@ test('an Archived Product is not in the list, but opens on its own', async () =>
   expect(one.body).toEqual({ ...body, isArchived: true });
 });
 
+test('GET /products?archived=true lists only Archived Products, in the same format and order', async () => {
+  const agent = await logInAgent(testApp());
+  const created = [];
+  for (const [name, sku] of [
+    ['яблуко', 'A-1'],
+    ['banana', 'B-2'],
+    ['Active', 'C-1'],
+    ['Їжа', 'A-2'],
+    ['Banana', 'B-1'],
+  ]) {
+    const { body } = await agent.post('/products').send({ name, sku, unit: 'pcs' }).expect(201);
+    created.push(body);
+  }
+  const [apple, banana2, active, food, banana1] = created;
+  expect((await agent.get('/products?archived=true')).body).toEqual({ items: [] });
+  for (const { id } of [apple, banana2, food, banana1]) {
+    await agent.post(`/products/${id}/archive`).expect(200);
+  }
+
+  const archived = await agent.get('/products?archived=true');
+
+  expect(archived.status).toBe(200);
+  expect(archived.body).toEqual({
+    items: [food, apple, banana1, banana2].map((product) => ({ ...product, isArchived: true })),
+  });
+  for (const path of ['/products', '/products?archived=false']) {
+    expect((await agent.get(path)).body, path).toEqual({ items: [active] });
+  }
+});
+
+test('an invalid archived parameter answers 400', async () => {
+  const agent = await logInAgent(testApp());
+
+  for (const query of ['archived=', 'archived=1', 'archived=TRUE', 'archived=yes', 'archived=true&archived=true']) {
+    const response = await agent.get(`/products?${query}`);
+
+    expect(response.status, query).toBe(400);
+    expect(response.body, query).toEqual({
+      error: {
+        statusCode: 400,
+        code: 'BAD_REQUEST',
+        message: expect.stringMatching(/^Invalid query parameters: archived: ./),
+      },
+    });
+  }
+});
+
 test('an unknown or malformed id answers 404', async () => {
   const agent = await logInAgent(testApp());
   const { body } = await agent.post('/products').send({ name: 'Milk', sku: 'MILK-1', unit: 'l' });

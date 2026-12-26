@@ -126,7 +126,14 @@ It answers `201` with the Product, whose Balance is zero, or an [error](#errors)
 
 ### List the Products
 
-`GET /products` answers `200 {"items":[...]}` with all active Products, or `401 UNAUTHORIZED` without a valid session. The list is sorted by name without regard to letter case, then by SKU. The order follows the Ukrainian alphabet, with Latin letters after Cyrillic ones.
+`GET /products` answers `200 {"items":[...]}` with all active Products. `GET /products?archived=true` answers in the same format with only the Archived Products. The list is sorted by name without regard to letter case, then by SKU. The order follows the Ukrainian alphabet, with Latin letters after Cyrillic ones.
+
+The `archived` parameter is `true` or `false`, which is the default. The list answers with an [error](#errors) in these cases:
+
+| Status | Code           | Reason                            |
+| ------ | -------------- | --------------------------------- |
+| 400    | `BAD_REQUEST`  | `archived` is invalid or repeated |
+| 401    | `UNAUTHORIZED` | There is no valid session         |
 
 ### View a Product
 
