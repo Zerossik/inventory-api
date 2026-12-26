@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. It has a server, a SQLite database, a health check, User registration, login, logout, authentication, Products, Incomes and Write-offs.
+Inventory API for a small shop. It has a server, a SQLite database, a health check, User registration, login, logout, authentication, Products, Incomes, Write-offs and the Movement history.
 
 ## Requirements
 
@@ -216,13 +216,36 @@ The Balance is never negative. A Write-off larger than the Balance is rejected a
 
 It answers `201` with the Movement, or an [error](#errors):
 
-| Status | Code                | Reason                                             |
-| ------ | ------------------- | -------------------------------------------------- |
-| 400    | `BAD_REQUEST`       | The body is missing, malformed or invalid          |
-| 401    | `UNAUTHORIZED`      | There is no valid session                          |
-| 404    | `NOT_FOUND`         | The Product does not exist, or the id is malformed |
+| Status | Code                | Reason                                                               |
+| ------ | ------------------- | -------------------------------------------------------------------- |
+| 400    | `BAD_REQUEST`       | The body is missing, malformed or invalid                            |
+| 401    | `UNAUTHORIZED`      | There is no valid session                                            |
+| 404    | `NOT_FOUND`         | The Product does not exist, or the id is malformed                   |
 | 409    | `CONFLICT`          | The Write-off is larger than the Balance, or the Product is archived |
-| 413    | `PAYLOAD_TOO_LARGE` | The body is over 100 KB                            |
+| 413    | `PAYLOAD_TOO_LARGE` | The body is over 100 KB                                              |
+
+### View the Movement history
+
+`GET /products/:id/movements` answers `200` with a page of the Movements of the Product, newest first. An Archived Product keeps its history.
+
+```json
+{ "items": [], "nextBefore": null }
+```
+
+| Parameter | Value                                                                   |
+| --------- | ----------------------------------------------------------------------- |
+| `limit`   | Largest number of Movements on the page: 1–100, 50 by default           |
+| `before`  | A Movement id of 1 or more. The page has only Movements with a lower id |
+
+To read the next page, send `nextBefore` as `before`, for example `GET /products/1/movements?limit=20&before=81`. On the last page, `nextBefore` is `null`. Movements recorded between two requests do not repeat or hide items on the next pages.
+
+It answers with an [error](#errors) in these cases:
+
+| Status | Code           | Reason                                             |
+| ------ | -------------- | -------------------------------------------------- |
+| 400    | `BAD_REQUEST`  | `limit` or `before` is invalid or repeated         |
+| 401    | `UNAUTHORIZED` | There is no valid session                          |
+| 404    | `NOT_FOUND`    | The Product does not exist, or the id is malformed |
 
 ## Commands
 
@@ -243,7 +266,7 @@ Each feature has its own folder in `src/`, for example `src/health/`. The folder
 
 `src/db/` holds the shared database connection. The server applies the migrations from `drizzle/` when it starts.
 
-Endpoints validate request bodies with `src/validate-body.ts` and throw `ApiError` from `src/api-error.ts` for expected errors.
+Endpoints validate request bodies with `src/validate-body.ts` and query parameters with `src/validate-query.ts`. They throw `ApiError` from `src/api-error.ts` for expected errors.
 
 ## Errors
 
