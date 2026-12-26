@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. It has a server, a SQLite database, a health check, User registration, login, logout, authentication, Products and Incomes.
+Inventory API for a small shop. It has a server, a SQLite database, a health check, User registration, login, logout, authentication, Products, Incomes and Write-offs.
 
 ## Requirements
 
@@ -139,7 +139,7 @@ It answers `201` with the Product, whose Balance is zero, or an [error](#errors)
 
 ## Movements
 
-A Movement is a permanent record that a quantity of a Product entered the warehouse. Every endpoint in this section requires a valid session. A Movement has this format:
+A Movement is a permanent record that a quantity of a Product entered or left the warehouse. Every endpoint in this section requires a valid session. A Movement has this format:
 
 ```json
 {
@@ -153,6 +153,10 @@ A Movement is a permanent record that a quantity of a Product entered the wareho
 ```
 
 The server sets `user` to the User who makes the request, and `createdAt` to the current time in UTC. Values for them in the body have no effect.
+
+The `type` is `income` or `write-off`. The `quantity` is always positive: the type gives the direction.
+
+A Movement cannot be changed or deleted. To correct a mistake, record an opposite Movement: a Write-off corrects an Income that was too large, and an Income corrects a Write-off that was too large. Use the comment to say that it is a correction.
 
 ### Record an Income
 
@@ -179,6 +183,26 @@ It answers `201` with the Movement, or an [error](#errors):
 | 400    | `BAD_REQUEST`       | The body is missing, malformed or invalid          |
 | 401    | `UNAUTHORIZED`      | There is no valid session                          |
 | 404    | `NOT_FOUND`         | The Product does not exist, or the id is malformed |
+| 413    | `PAYLOAD_TOO_LARGE` | The body is over 100 KB                            |
+
+### Record a Write-off
+
+`POST /products/:id/write-offs` subtracts a quantity from the Balance of the Product. The body follows the same rules as for an [Income](#record-an-income).
+
+```json
+{ "quantity": 0.5, "comment": "Sold" }
+```
+
+The Balance is never negative. A Write-off larger than the Balance is rejected and records nothing, and the error message gives the available quantity. A Write-off of the whole Balance leaves exactly 0.
+
+It answers `201` with the Movement, or an [error](#errors):
+
+| Status | Code                | Reason                                             |
+| ------ | ------------------- | -------------------------------------------------- |
+| 400    | `BAD_REQUEST`       | The body is missing, malformed or invalid          |
+| 401    | `UNAUTHORIZED`      | There is no valid session                          |
+| 404    | `NOT_FOUND`         | The Product does not exist, or the id is malformed |
+| 409    | `CONFLICT`          | The Write-off is larger than the Balance           |
 | 413    | `PAYLOAD_TOO_LARGE` | The body is over 100 KB                            |
 
 ## Commands
