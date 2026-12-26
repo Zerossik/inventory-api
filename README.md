@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. It has a server, a SQLite database, a health check, User registration, login, logout and authentication.
+Inventory API for a small shop. It has a server, a SQLite database, a health check, User registration, login, logout, authentication and Products.
 
 ## Requirements
 
@@ -91,6 +91,49 @@ Routes are protected by default. `src/app.ts` applies the check once: mount a ne
 `POST /auth/logout` ends the current session. It needs no body. It answers `204` without a body and clears the cookie, or `401 UNAUTHORIZED` without a valid session.
 
 The token stops working immediately, even if someone copied it. Other sessions of the User stay valid.
+
+## Products
+
+Every endpoint in this section requires a valid session. A Product has this format:
+
+```json
+{ "id": 1, "name": "Flour", "sku": "FL-1", "unit": "kg", "isArchived": false, "balance": 0 }
+```
+
+### Create a Product
+
+`POST /products` creates a Product.
+
+```json
+{ "name": "Flour", "sku": "fl-1", "unit": "kg" }
+```
+
+- The name has 1–200 characters. Two Products can have the same name.
+- The SKU has 1–50 characters and is converted to uppercase. It is unique, and letter case does not matter.
+- Whitespace around the name and the SKU is removed and not counted. Both accept Cyrillic letters.
+- The Unit is `pcs` (pieces), `l` (litres), `ml` (millilitres), `kg` (kilograms) or `m` (metres).
+
+It answers `201` with the Product, or an [error](#errors):
+
+| Status | Code                | Reason                                    |
+| ------ | ------------------- | ----------------------------------------- |
+| 400    | `BAD_REQUEST`       | The body is missing, malformed or invalid |
+| 401    | `UNAUTHORIZED`      | There is no valid session                 |
+| 409    | `CONFLICT`          | The SKU is already used                   |
+| 413    | `PAYLOAD_TOO_LARGE` | The body is over 100 KB                   |
+
+### List the Products
+
+`GET /products` answers `200 {"items":[...]}` with all active Products, or `401 UNAUTHORIZED` without a valid session. The list is sorted by name without regard to letter case, then by SKU. The order follows the Ukrainian alphabet, with Latin letters after Cyrillic ones.
+
+### View a Product
+
+`GET /products/:id` answers `200` with the Product, or an [error](#errors):
+
+| Status | Code           | Reason                                             |
+| ------ | -------------- | -------------------------------------------------- |
+| 401    | `UNAUTHORIZED` | There is no valid session                          |
+| 404    | `NOT_FOUND`    | The Product does not exist, or the id is malformed |
 
 ## Commands
 
