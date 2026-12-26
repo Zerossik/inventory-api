@@ -19,12 +19,13 @@ test('GET /products/:id/movements answers 200 with the Movements of the Product 
   const nails = await createProduct();
   const first = await agent.post(`/products/${flour}/incomes`).send({ quantity: 1.5, comment: 'З ринку' }).expect(201);
   await recordIncomes(nails, 1);
-  const second = await agent.post(`/products/${flour}/incomes`).send({ quantity: 2 }).expect(201);
+  const second = await agent.post(`/products/${flour}/write-offs`).send({ quantity: 0.5 }).expect(201);
 
   const response = await history(flour);
 
   expect(response.status).toBe(200);
   expect(response.body).toEqual({ items: [second.body, first.body], nextBefore: null });
+  expect(response.body.items[0]).toMatchObject({ type: 'write-off', quantity: 0.5, comment: null });
   expect(response.body.items[1]).toEqual({
     id: expect.any(Number),
     type: 'income',

@@ -1,12 +1,12 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { type RequestHandler, Router } from 'express';
 import { ApiError } from '../api-error.js';
-import type { AppDatabase } from '../db/database.js';
+import type { AppDatabase, DatabaseOrTransaction } from '../db/database.js';
 import { validateBody } from '../validate-body.js';
 import { validateQuery } from '../validate-query.js';
-import { findProduct, selectProducts } from './product-queries.js';
+import { findProduct, hasMovements, selectProducts } from './product-queries.js';
 import { productResponse } from './product-response.js';
-import { createProductSchema, productListQuerySchema } from './products.schemas.js';
+import { createProductSchema, editProductSchema, productListQuerySchema } from './products.schemas.js';
 import { products } from './products.table.js';
 
 // SQLite ignores letter case only for ASCII, so the list is sorted here. The fixed locale gives one order on every server.
@@ -41,6 +41,28 @@ export function productRoutes(db: AppDatabase): Router {
     res.json(productResponse(findProduct(db, req.params.id)));
   });
 
+  router.patch('/products/:id', (req, res) => {
+    const values = validateBody(editProductSchema, req.body);
+
+    // One transaction, so no Movement or Product can appear between the checks and the update.
+    const product = db.transaction(
+      (tx) => {
+        const { id, unit, balance } = findProduct(tx, req.params.id);
+        // A zero Balance does not mean that there are no Movements.
+        if (values.unit && values.unit !== unit && hasMovements(tx, id)) {
+          throw new ApiError(409, 'CONFLICT', 'Unit cannot change after the first Movement');
+        }
+        if (values.sku && isSkuUsedByAnother(tx, values.sku, id)) {
+          throw new ApiError(409, 'CONFLICT', 'SKU is already used');
+        }
+        const updated = tx.update(products).set(values).where(eq(products.id, id)).returning().get();
+        return { ...updated, balance };
+      },
+      { behavior: 'immediate' },
+    );
+    res.json(productResponse(product));
+  });
+
   router.post('/products/:id/archive', setArchived(db, true));
   router.post('/products/:id/unarchive', setArchived(db, false));
 
@@ -63,4 +85,13 @@ function setArchived(db: AppDatabase, isArchived: boolean): RequestHandler<{ id:
     );
     res.json(productResponse(product));
   };
+}
+
+function isSkuUsedByAnother(db: DatabaseOrTransaction, sku: string, id: number): boolean {
+  const other = db
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.sku, sku), ne(products.id, id)))
+    .get();
+  return other !== undefined;
 }

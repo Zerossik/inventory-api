@@ -117,16 +117,19 @@ test.each([
   expectConflict(response, 'SKU is already used');
 });
 
-test.each(['archive', 'unarchive'])('POST /products/:id/%s answers 404 for an unknown or malformed id', async (action) => {
-  for (const id of ['999999', '0', '-1', '01', '1.0', 'abc']) {
-    const response = await agent.post(`/products/${id}/${action}`);
+test.each(['archive', 'unarchive'])(
+  'POST /products/:id/%s answers 404 for an unknown or malformed id',
+  async (action) => {
+    for (const id of ['999999', '0', '-1', '01', '1.0', 'abc']) {
+      const response = await agent.post(`/products/${id}/${action}`);
 
-    expect(response.status, id).toBe(404);
-    expect(response.body, id).toEqual({
-      error: { statusCode: 404, code: 'NOT_FOUND', message: 'Product not found' },
-    });
-  }
-});
+      expect(response.status, id).toBe(404);
+      expect(response.body, id).toEqual({
+        error: { statusCode: 404, code: 'NOT_FOUND', message: 'Product not found' },
+      });
+    }
+  },
+);
 
 test('archiving and unarchiving answer 401 without a valid session and change nothing', async () => {
   const active = await createProduct();
