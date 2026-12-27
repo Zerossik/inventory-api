@@ -1,6 +1,6 @@
 # Stock accounting
 
-Status: ready-for-agent
+Status: done
 
 Terms are defined in `GLOSSARY.md`. Quantity storage follows ADR-0001.
 
