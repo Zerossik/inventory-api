@@ -6,7 +6,7 @@
 
 **Blocked by:** 03 (Record a Write-off)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /products/:id/archive` answers 200 with the Product, with `isArchived` true. A Balance above zero answers 409 and changes nothing.
 - [ ] `POST /products/:id/unarchive` answers 200 with the Product, with `isArchived` false. Movements can be recorded again, and the earlier ones remain.
