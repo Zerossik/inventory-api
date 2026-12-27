@@ -6,7 +6,7 @@
 
 **Blocked by:** 02 (Record an Income)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `GET /products/:id/movements` answers 200 with `{ "items": [...], "nextBefore": <id or null> }`, newest first by id. Each item has the Movement format from the spec.
 - [ ] The history contains only Movements of the requested Product. Without Movements, `items` is empty and `nextBefore` is `null`.

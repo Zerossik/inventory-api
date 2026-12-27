@@ -6,7 +6,7 @@
 
 **Blocked by:** 01 (Create and view Products)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /products/:id/incomes` answers 201 with the Movement in the format from the spec, with `type` `income`.
 - [ ] The author is the User of the session, and the time is set by the server. An author or time in the body has no effect.

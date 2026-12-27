@@ -6,7 +6,7 @@
 
 **Blocked by:** 02 (Record an Income)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `PATCH /products/:id` answers 200 with the updated Product and changes only the fields in the body.
 - [ ] A body with none of `name`, `sku` and `unit` answers 400. The fields follow the same rules as at creation.

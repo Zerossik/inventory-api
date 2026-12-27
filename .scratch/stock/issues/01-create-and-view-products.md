@@ -6,7 +6,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /products` answers 201 with the Product in the format from the spec, with `isArchived` false and `balance` 0.
 - [ ] The name and SKU are trimmed. The SKU is returned in uppercase, Cyrillic included.
