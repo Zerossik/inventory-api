@@ -6,7 +6,7 @@
 
 **Blocked by:** 02 (Record an Income)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /products/:id/write-offs` answers 201 with the Movement, with `type` `write-off` and a positive `quantity`.
 - [ ] The body, the limits, the author and the time follow the same rules as for an Income.
